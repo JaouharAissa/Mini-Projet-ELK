@@ -1,0 +1,633 @@
+openapi: 3.0.3
+info:
+  title: Mini-Projet-ELK API
+  description: API de monitoring et d'analyse de logs de sécurité (Projet Scrum - Jaouhar Aissa)
+  version: 1.0.0
+  contact:
+    name: Jaouhar Aissa
+    email: jaouhar.aissa@example.com
+
+servers:
+  - url: http://localhost:8000
+    description: Serveur de développement
+
+tags:
+  - name: health
+    description: Santé du système
+  - name: upload
+    description: Upload de fichiers de logs
+  - name: search
+    description: Recherche de logs
+  - name: logs
+    description: Consultation des logs
+  - name: files
+    description: Gestion des fichiers uploadés
+  - name: stats
+    description: Statistiques
+  - name: searches
+    description: Historique des recherches
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      summary: Vérifier la santé des services
+      description: Retourne l'état d'Elasticsearch, MongoDB et Redis
+      responses:
+        '200':
+          description: Tous les services sont opérationnels
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  checks:
+                    type: object
+                    properties:
+                      elasticsearch:
+                        type: object
+                        properties:
+                          status:
+                            type: string
+                            example: up
+                          ms:
+                            type: number
+                            example: 107.9
+                      mongodb:
+                        type: object
+                        properties:
+                          status:
+                            type: string
+                            example: up
+                          ms:
+                            type: number
+                            example: 22.0
+                      redis:
+                        type: object
+                        properties:
+                          status:
+                            type: string
+                            example: up
+                          ms:
+                            type: number
+                            example: 19.7
+        '503':
+          description: Un ou plusieurs services sont indisponibles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /upload:
+    post:
+      tags: [upload]
+      summary: Uploader un fichier de logs
+      description: Accepte les fichiers CSV, JSON (NDJSON) et TXT (100 Mo max)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Fichier de logs (CSV, JSON ou TXT)
+      responses:
+        '201':
+          description: Fichier uploadé avec succès
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    example: "6b11946c37cf93c5d042e5e2"
+                  filename:
+                    type: string
+                    example: "logs_securite.csv"
+                  log_count:
+                    type: integer
+                    example: 100
+                  status:
+                    type: string
+                    example: "pending"
+        '400':
+          description: Fichier manquant ou format non supporté
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Fichier trop volumineux (> 100 Mo)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Fichier invalide (structure ou contenu)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/upload/preview:
+    post:
+      tags: [upload]
+      summary: Prévisualiser un fichier sans l'ingérer
+      description: Valide le fichier et retourne les 10 premières lignes
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Prévisualisation réussie
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  filename:
+                    type: string
+                    example: "logs.csv"
+                  log_count:
+                    type: integer
+                    example: 100
+                  preview:
+                    type: array
+                    items:
+                      type: object
+                    example:
+                      - timestamp: "2024-11-29T10:00:00Z"
+                        level: "INFO"
+                        service: "auth"
+                        event_type: "login_success"
+                        src_ip: "192.168.1.100"
+                        username: "alice"
+                        message: "Login successful"
+        '400':
+          description: Fichier manquant ou format non supporté
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Fichier invalide
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /search:
+    get:
+      tags: [search]
+      summary: Rechercher des logs
+      description: Recherche dans Elasticsearch avec filtres et cache Redis
+      parameters:
+        - name: q
+          in: query
+          description: Recherche textuelle (tous champs)
+          schema:
+            type: string
+            example: "login_failed"
+        - name: level
+          in: query
+          description: Niveau de log
+          schema:
+            type: string
+            enum: [DEBUG, INFO, WARNING, ERROR, CRITICAL]
+            example: "ERROR"
+        - name: service
+          in: query
+          description: Nom du service
+          schema:
+            type: string
+            example: "auth"
+        - name: date_from
+          in: query
+          description: Date de début (ISO8601)
+          schema:
+            type: string
+            format: date-time
+            example: "2024-11-29T00:00:00Z"
+        - name: date_to
+          in: query
+          description: Date de fin (ISO8601)
+          schema:
+            type: string
+            format: date-time
+            example: "2024-11-30T00:00:00Z"
+        - name: page
+          in: query
+          description: Numéro de page (1-indexed)
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          description: Nombre de résultats par page (max 100)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: sort
+          in: query
+          description: Champ de tri
+          schema:
+            type: string
+            enum: [date, level, service]
+            default: date
+        - name: order
+          in: query
+          description: Ordre de tri
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: Résultats de recherche
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                    example: 225
+                  page:
+                    type: integer
+                    example: 1
+                  size:
+                    type: integer
+                    example: 50
+                  logs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Log'
+                  cached:
+                    type: boolean
+                    example: false
+        '400':
+          description: Paramètres invalides
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/logs:
+    get:
+      tags: [logs]
+      summary: Lister les logs
+      description: Liste paginée des logs avec filtres (similaire à /search)
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: level
+          in: query
+          schema:
+            type: string
+            enum: [DEBUG, INFO, WARNING, ERROR, CRITICAL]
+        - name: service
+          in: query
+          schema:
+            type: string
+        - name: date_from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: date_to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [date, level, service]
+            default: date
+        - name: order
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: Liste des logs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                  page:
+                    type: integer
+                  size:
+                    type: integer
+                  logs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Log'
+                  cached:
+                    type: boolean
+        '400':
+          description: Paramètres invalides
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/logs/{id}:
+    get:
+      tags: [logs]
+      summary: Détail d'un log
+      description: Retourne un log par son ID Elasticsearch
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID du document Elasticsearch
+          schema:
+            type: string
+            example: "uJCzMpMBrLAcGGzP94xM"
+      responses:
+        '200':
+          description: Détails du log
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Log'
+        '404':
+          description: Log non trouvé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/files:
+    get:
+      tags: [files]
+      summary: Lister les fichiers uploadés
+      description: Liste des fichiers avec pagination et filtres
+      parameters:
+        - name: status
+          in: query
+          description: Statut du fichier
+          schema:
+            type: string
+            enum: [pending, ingested]
+            example: "ingested"
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 50
+      responses:
+        '200':
+          description: Liste des fichiers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                    example: 2
+                  files:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/File'
+        '400':
+          description: Paramètres invalides
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/stats:
+    get:
+      tags: [stats]
+      summary: Statistiques globales
+      description: Nombre total de logs, logs en erreur, fichiers uploadés, logs du jour
+      responses:
+        '200':
+          description: Statistiques
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_logs:
+                    type: integer
+                    example: 4294
+                  error_logs:
+                    type: integer
+                    example: 225
+                  files_uploaded:
+                    type: integer
+                    example: 2
+                  logs_today:
+                    type: integer
+                    example: 0
+
+  /api/v1/searches:
+    get:
+      tags: [searches]
+      summary: Historique des recherches
+      description: Liste des recherches effectuées (depuis /search)
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 50
+      responses:
+        '200':
+          description: Historique des recherches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                    example: 3
+                  searches:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Search'
+
+components:
+  schemas:
+    Log:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: "uJCzMpMBrLAcGGzP94xM"
+        timestamp:
+          type: string
+          format: date-time
+          example: "2024-11-29T10:00:00Z"
+        level:
+          type: string
+          enum: [DEBUG, INFO, WARNING, ERROR, CRITICAL]
+          example: "INFO"
+        service:
+          type: string
+          example: "auth"
+        event_type:
+          type: string
+          example: "login_success"
+        src_ip:
+          type: string
+          example: "192.168.1.100"
+        username:
+          type: string
+          example: "alice"
+        message:
+          type: string
+          example: "Login successful"
+        source_type:
+          type: string
+          enum: [csv, json, txt]
+          example: "csv"
+        uploaded_file:
+          type: string
+          example: "abc123.csv"
+        geo:
+          type: object
+          nullable: true
+          properties:
+            country_name:
+              type: string
+              example: "France"
+            city_name:
+              type: string
+              example: "Paris"
+            location:
+              type: object
+              properties:
+                lat:
+                  type: number
+                  example: 48.8566
+                lon:
+                  type: number
+                  example: 2.3522
+
+    File:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: "6b11946c37cf93c5d042e5e2"
+        filename:
+          type: string
+          example: "logs_securite.csv"
+        stored_name:
+          type: string
+          example: "abc123.csv"
+        type:
+          type: string
+          enum: [csv, json, txt]
+          example: "csv"
+        size_bytes:
+          type: integer
+          example: 12345
+        log_count:
+          type: integer
+          example: 100
+        status:
+          type: string
+          enum: [pending, ingested]
+          example: "ingested"
+        uploaded_at:
+          type: string
+          format: date-time
+          example: "2024-12-03T10:00:00Z"
+        uploaded_by:
+          type: string
+          nullable: true
+          example: null
+
+    Search:
+      type: object
+      properties:
+        _id:
+          type: string
+        query:
+          type: object
+          properties:
+            q:
+              type: string
+            level:
+              type: string
+            service:
+              type: string
+            date_from:
+              type: string
+            date_to:
+              type: string
+        result_count:
+          type: integer
+          example: 225
+        searched_at:
+          type: string
+          format: date-time
+        user:
+          type: string
+          nullable: true
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "Invalid parameter"
