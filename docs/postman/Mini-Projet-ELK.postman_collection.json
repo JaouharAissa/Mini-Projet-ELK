@@ -1,0 +1,619 @@
+{
+	"info": {
+		"_postman_id": "elk-mini-projet-2024",
+		"name": "Mini-Projet-ELK API",
+		"description": "Collection Postman pour l'API de monitoring et analyse de logs (Scénario C : Sécurité et Authentification)\n\nÉtudiant: Jaouhar Aissa\nEncadrant: M. Mohamed Najeh Issaoui\nIT Business School",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Health",
+			"item": [
+				{
+					"name": "Check System Health",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200 or 503\", function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 503]);",
+									"});",
+									"",
+									"pm.test(\"Response has status field\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('status');",
+									"});",
+									"",
+									"if (pm.response.code === 200) {",
+									"    pm.test(\"All services are healthy\", function () {",
+									"        var jsonData = pm.response.json();",
+									"        pm.expect(jsonData.status).to.eql('healthy');",
+									"        pm.expect(jsonData.checks).to.have.property('elasticsearch');",
+									"        pm.expect(jsonData.checks).to.have.property('mongodb');",
+									"        pm.expect(jsonData.checks).to.have.property('redis');",
+									"    });",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/health",
+							"host": ["{{base_url}}"],
+							"path": ["health"]
+						},
+						"description": "Vérifie l'état de tous les services backend (Elasticsearch, MongoDB, Redis)"
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Upload",
+			"item": [
+				{
+					"name": "Upload CSV File",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 201\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"",
+									"pm.test(\"Response has file metadata\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('id');",
+									"    pm.expect(jsonData).to.have.property('filename');",
+									"    pm.expect(jsonData).to.have.property('log_count');",
+									"    pm.expect(jsonData.status).to.eql('pending');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "file",
+									"type": "file",
+									"src": []
+								}
+							]
+						},
+						"url": {
+							"raw": "{{base_url}}/upload",
+							"host": ["{{base_url}}"],
+							"path": ["upload"]
+						},
+						"description": "Upload un fichier CSV de logs (max 100 Mo)"
+					},
+					"response": []
+				},
+				{
+					"name": "Preview CSV File",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Response has preview data\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('filename');",
+									"    pm.expect(jsonData).to.have.property('log_count');",
+									"    pm.expect(jsonData).to.have.property('preview');",
+									"    pm.expect(jsonData.preview).to.be.an('array');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "file",
+									"type": "file",
+									"src": []
+								}
+							]
+						},
+						"url": {
+							"raw": "{{base_url}}/api/v1/upload/preview",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "upload", "preview"]
+						},
+						"description": "Prévisualise les 10 premières lignes sans ingestion"
+					},
+					"response": []
+				},
+				{
+					"name": "Upload Invalid Extension",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 400\", function () {",
+									"    pm.response.to.have.status(400);",
+									"});",
+									"",
+									"pm.test(\"Error message mentions unsupported format\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData.error).to.include('Unsupported format');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "file",
+									"type": "file",
+									"src": []
+								}
+							]
+						},
+						"url": {
+							"raw": "{{base_url}}/upload",
+							"host": ["{{base_url}}"],
+							"path": ["upload"]
+						},
+						"description": "Test avec un fichier d'extension invalide (.exe, .pdf, etc.)"
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Search",
+			"item": [
+				{
+					"name": "Search All Logs",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Response has search results\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('total');",
+									"    pm.expect(jsonData).to.have.property('logs');",
+									"    pm.expect(jsonData).to.have.property('cached');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/search",
+							"host": ["{{base_url}}"],
+							"path": ["search"]
+						},
+						"description": "Recherche tous les logs (sans filtres)"
+					},
+					"response": []
+				},
+				{
+					"name": "Search ERROR Logs",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Only ERROR level logs returned\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    jsonData.logs.forEach(function(log) {",
+									"        pm.expect(log.level).to.eql('ERROR');",
+									"    });",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/search?level=ERROR",
+							"host": ["{{base_url}}"],
+							"path": ["search"],
+							"query": [
+								{
+									"key": "level",
+									"value": "ERROR"
+								}
+							]
+						},
+						"description": "Recherche uniquement les logs de niveau ERROR"
+					},
+					"response": []
+				},
+				{
+					"name": "Search with Text Query",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/search?q=login",
+							"host": ["{{base_url}}"],
+							"path": ["search"],
+							"query": [
+								{
+									"key": "q",
+									"value": "login"
+								}
+							]
+						},
+						"description": "Recherche textuelle (tous champs)"
+					},
+					"response": []
+				},
+				{
+					"name": "Search with Date Range",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/search?date_from=2024-11-29T00:00:00Z&date_to=2024-11-30T00:00:00Z",
+							"host": ["{{base_url}}"],
+							"path": ["search"],
+							"query": [
+								{
+									"key": "date_from",
+									"value": "2024-11-29T00:00:00Z"
+								},
+								{
+									"key": "date_to",
+									"value": "2024-11-30T00:00:00Z"
+								}
+							]
+						},
+						"description": "Recherche avec plage de dates"
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "API v1",
+			"item": [
+				{
+					"name": "Get All Logs",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Pagination works\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData.page).to.eql(1);",
+									"    pm.expect(jsonData.size).to.be.at.most(100);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/logs?page=1&size=50&sort=date&order=desc",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "logs"],
+							"query": [
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "size",
+									"value": "50"
+								},
+								{
+									"key": "sort",
+									"value": "date"
+								},
+								{
+									"key": "order",
+									"value": "desc"
+								}
+							]
+						},
+						"description": "Liste paginée de tous les logs"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Log by ID",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200 or 404\", function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/logs/:id",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "logs", ":id"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "uJCzMpMBrLAcGGzP94xM"
+								}
+							]
+						},
+						"description": "Détail d'un log par son ID Elasticsearch"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Log Invalid ID (404)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 404\", function () {",
+									"    pm.response.to.have.status(404);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/logs/invalid_id_123",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "logs", "invalid_id_123"]
+						},
+						"description": "Test avec un ID inexistant (doit retourner 404)"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Logs Invalid Level (400)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 400\", function () {",
+									"    pm.response.to.have.status(400);",
+									"});",
+									"",
+									"pm.test(\"Error message mentions valid levels\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData.error).to.include('level must be one of');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/logs?level=FOO",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "logs"],
+							"query": [
+								{
+									"key": "level",
+									"value": "FOO"
+								}
+							]
+						},
+						"description": "Test avec un niveau invalide (doit retourner 400)"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Files",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Response has files list\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('total');",
+									"    pm.expect(jsonData).to.have.property('files');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/files",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "files"]
+						},
+						"description": "Liste des fichiers uploadés"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Files Ingested",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/files?status=ingested",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "files"],
+							"query": [
+								{
+									"key": "status",
+									"value": "ingested"
+								}
+							]
+						},
+						"description": "Filtrer par statut ingested"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Stats",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Stats include all metrics\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('total_logs');",
+									"    pm.expect(jsonData).to.have.property('error_logs');",
+									"    pm.expect(jsonData).to.have.property('files_uploaded');",
+									"    pm.expect(jsonData).to.have.property('logs_today');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/stats",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "stats"]
+						},
+						"description": "Statistiques globales"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Searches History",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Response has searches list\", function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('total');",
+									"    pm.expect(jsonData).to.have.property('searches');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/v1/searches",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "searches"]
+						},
+						"description": "Historique des recherches"
+					},
+					"response": []
+				}
+			]
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					""
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					""
+				]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:8000",
+			"type": "string"
+		}
+	]
+}
