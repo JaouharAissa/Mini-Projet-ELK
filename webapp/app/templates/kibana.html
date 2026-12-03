@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}Kibana Dashboard{% endblock %}
+
+{% block content %}
+<div class="row mb-3">
+    <div class="col">
+        <h1><i class="bi bi-graph-up"></i> Visualisations Kibana</h1>
+        <p class="text-muted">Dashboards et visualisations avancées</p>
+    </div>
+    <div class="col-auto">
+        <a href="http://localhost:5601" target="_blank" class="btn btn-primary">
+            <i class="bi bi-box-arrow-up-right"></i> Ouvrir Kibana
+        </a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div style="position: relative; width: 100%; height: calc(100vh - 200px);">
+            <iframe 
+                id="kibana-iframe"
+                src="http://localhost:5601/app/dashboards"
+                style="width: 100%; height: 100%; border: none;"
+                title="Kibana Dashboard">
+            </iframe>
+        </div>
+    </div>
+</div>
+
+<div class="alert alert-info mt-3">
+    <h5><i class="bi bi-info-circle"></i> Instructions</h5>
+    <p class="mb-0">
+        Cette page intègre Kibana pour visualiser vos logs. 
+        Le dashboard personnalisé "Security Logs Overview" a été créé avec 3 visualisations:
+    </p>
+    <ul class="mb-0 mt-2">
+        <li><strong>Timeline:</strong> Évolution temporelle des logs par niveau de gravité</li>
+        <li><strong>Top 10 IP Sources:</strong> Les adresses IP les plus actives</li>
+        <li><strong>Distribution géographique:</strong> Carte mondiale des logs</li>
+    </ul>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Handle iframe communication if needed
+window.addEventListener('message', (event) => {
+    // Handle postMessage from Kibana iframe if needed
+    console.log('Message from Kibana:', event.data);
+});
+
+// Try to detect if Kibana is accessible
+const iframe = document.getElementById('kibana-iframe');
+iframe.addEventListener('load', () => {
+    console.log('Kibana loaded successfully');
+});
+
+iframe.addEventListener('error', () => {
+    console.error('Failed to load Kibana');
+    iframe.outerHTML = `
+        <div class="alert alert-danger m-3">
+            <h5><i class="bi bi-exclamation-triangle"></i> Erreur de Chargement</h5>
+            <p>Impossible de charger Kibana. Vérifiez que:</p>
+            <ul>
+                <li>Kibana est démarré (port 5601)</li>
+                <li>Le service Elasticsearch est accessible</li>
+                <li>Votre navigateur autorise les iframes</li>
+            </ul>
+            <a href="http://localhost:5601" target="_blank" class="btn btn-primary">
+                Ouvrir Kibana dans un nouvel onglet
+            </a>
+        </div>
+    `;
+});
+</script>
+{% endblock %}

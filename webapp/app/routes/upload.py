@@ -8,6 +8,7 @@ from flask import Blueprint, current_app, jsonify, request
 from werkzeug.utils import secure_filename
 
 from ..services.validation import ALLOWED_EXTENSIONS, ValidationError, validate_file
+from ..decorators import login_required
 
 bp = Blueprint("upload", __name__)
 log = logging.getLogger("webapp.upload")
@@ -30,6 +31,7 @@ def _receive():
 
 
 @bp.post("/api/v1/upload/preview")
+@login_required
 def preview():
     """Validate a file and return its first 10 rows, without ingesting it."""
     try:
@@ -46,6 +48,7 @@ def preview():
 
 
 @bp.post("/upload")
+@login_required
 def upload():
     cfg = current_app.config
     try:
@@ -62,6 +65,9 @@ def upload():
     dest = Path(cfg["UPLOAD_DIR"]) / kind / tmp.name
     os.replace(tmp, dest)  # atomic: Logstash only sees complete files
 
+    # Get current user from request context
+    username = request.current_user.get("username", "unknown")
+
     doc = {
         "filename": original,
         "stored_name": tmp.name,
@@ -70,7 +76,7 @@ def upload():
         "log_count": count,
         "status": "pending",
         "uploaded_at": datetime.now(timezone.utc),
-        "uploaded_by": None,
+        "uploaded_by": username,  # Track who uploaded
     }
     try:
         result = current_app.extensions["db"].files.insert_one(doc)
@@ -78,6 +84,6 @@ def upload():
         log.exception("Could not save file metadata")
         return jsonify(error="File accepted but metadata could not be saved."), 503
 
-    log.info("Uploaded %s (%d logs)", original, count)
+    log.info("Uploaded %s (%d logs) by %s", original, count, username)
     return jsonify(id=str(result.inserted_id), filename=original,
                    log_count=count, status="pending"), 201

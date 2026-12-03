@@ -7,6 +7,8 @@ from pathlib import Path
 from elasticsearch import ApiError, TransportError
 from flask import Blueprint, current_app, jsonify, request
 
+from ..decorators import login_required, role_required
+
 bp = Blueprint("api", __name__)
 log = logging.getLogger("webapp.api")
 
@@ -107,9 +109,11 @@ def run_search(p):
 
 def save_history(p, total):
     try:
+        # Get current user from request context
+        username = request.current_user.get("username", "unknown") if hasattr(request, "current_user") else None
         current_app.extensions["db"].searches.insert_one({
             "params": {k: v for k, v in p.items() if v not in ("", None)},
-            "total": total, "user": None, "created_at": datetime.now(timezone.utc)})
+            "total": total, "user": username, "created_at": datetime.now(timezone.utc)})
     except Exception as exc:
         log.warning("Could not save search history: %s", exc)
 
@@ -129,16 +133,19 @@ def _search_response(history):
 
 
 @bp.get("/search")
+@login_required
 def search():
     return _search_response(history=True)
 
 
 @bp.get("/api/v1/logs")
+@login_required
 def list_logs():
     return _search_response(history=False)
 
 
 @bp.get("/api/v1/logs/<log_id>")
+@login_required
 def log_detail(log_id):
     try:
         res = current_app.extensions["es"].search(
@@ -172,6 +179,7 @@ def _refresh_statuses(db, es, upload_dir, index):
 
 
 @bp.get("/api/v1/files")
+@login_required
 def list_files():
     db = current_app.extensions["db"]
     try:
@@ -198,6 +206,7 @@ def list_files():
 
 
 @bp.get("/api/v1/stats")
+@login_required
 def stats():
     ext = current_app.extensions
     idx = current_app.config["INDEX_PATTERN"]
@@ -214,6 +223,7 @@ def stats():
 
 
 @bp.get("/api/v1/searches")
+@login_required
 def list_searches():
     docs = current_app.extensions["db"].searches.find().sort("created_at", -1).limit(20)
     out = [{"id": str(d["_id"]), "params": d["params"], "total": d["total"],

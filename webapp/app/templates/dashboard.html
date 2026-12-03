@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h1><i class="bi bi-speedometer2"></i> Dashboard</h1>
+        <p class="text-muted">Vue d'ensemble des logs et statistiques</p>
+    </div>
+</div>
+
+<!-- KPI Cards -->
+<div class="row g-4 mb-4">
+    <div class="col-md-3">
+        <div class="card border-primary">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title text-muted mb-2">Total Logs</h6>
+                        <h2 class="mb-0" id="total-logs">-</h2>
+                    </div>
+                    <i class="bi bi-file-text card-icon text-primary"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card border-danger">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title text-muted mb-2">Logs en Erreur</h6>
+                        <h2 class="mb-0" id="error-logs">-</h2>
+                    </div>
+                    <i class="bi bi-exclamation-triangle card-icon text-danger"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card border-info">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title text-muted mb-2">Logs Aujourd'hui</h6>
+                        <h2 class="mb-0" id="logs-today">-</h2>
+                    </div>
+                    <i class="bi bi-calendar-check card-icon text-info"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card border-success">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-title text-muted mb-2">Fichiers Uploadés</h6>
+                        <h2 class="mb-0" id="files-uploaded">-</h2>
+                    </div>
+                    <i class="bi bi-cloud-upload card-icon text-success"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="bi bi-bar-chart"></i> Évolution des Logs (7 derniers jours)</h5>
+            </div>
+            <div class="card-body">
+                <canvas id="logsChart" height="80"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Files -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-files"></i> Fichiers Récents</h5>
+                <a href="{{ url_for('web.upload_page') }}" class="btn btn-sm btn-light">
+                    <i class="bi bi-cloud-upload"></i> Uploader
+                </a>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Fichier</th>
+                                <th>Type</th>
+                                <th>Nombre de Logs</th>
+                                <th>Statut</th>
+                                <th>Uploadé le</th>
+                                <th>Par</th>
+                            </tr>
+                        </thead>
+                        <tbody id="files-table">
+                            <tr>
+                                <td colspan="6" class="text-center">
+                                    <div class="spinner-border text-primary" role="status">
+                                        <span class="visually-hidden">Chargement...</span>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Fetch stats
+async function loadStats() {
+    try {
+        const response = await fetch('/api/v1/stats');
+        const data = await response.json();
+        
+        document.getElementById('total-logs').textContent = data.total_logs.toLocaleString();
+        document.getElementById('error-logs').textContent = data.error_logs.toLocaleString();
+        document.getElementById('logs-today').textContent = data.logs_today.toLocaleString();
+        document.getElementById('files-uploaded').textContent = data.files_uploaded.toLocaleString();
+        
+        // Load extended stats for chart
+        await loadChart();
+    } catch (error) {
+        console.error('Failed to load stats:', error);
+    }
+}
+
+// Load chart data (mock for now - will be enhanced in B6)
+async function loadChart() {
+    const ctx = document.getElementById('logsChart').getContext('2d');
+    
+    // Mock data for 7 days
+    const today = new Date();
+    const labels = [];
+    const dataTotal = [];
+    const dataErrors = [];
+    
+    for (let i = 6; i >= 0; i--) {
+        const date = new Date(today);
+        date.setDate(date.getDate() - i);
+        labels.push(date.toLocaleDateString('fr-FR', { month: 'short', day: 'numeric' }));
+        
+        // Mock data - will be replaced with real API call in B6
+        dataTotal.push(Math.floor(Math.random() * 1000) + 500);
+        dataErrors.push(Math.floor(Math.random() * 100) + 20);
+    }
+    
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: 'Total Logs',
+                    data: dataTotal,
+                    borderColor: 'rgb(13, 110, 253)',
+                    backgroundColor: 'rgba(13, 110, 253, 0.1)',
+                    tension: 0.3
+                },
+                {
+                    label: 'Logs en Erreur',
+                    data: dataErrors,
+                    borderColor: 'rgb(220, 53, 69)',
+                    backgroundColor: 'rgba(220, 53, 69, 0.1)',
+                    tension: 0.3
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: true,
+                    position: 'top'
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+}
+
+// Load recent files
+async function loadFiles() {
+    try {
+        const response = await fetch('/api/v1/files?size=5');
+        const data = await response.json();
+        
+        const tbody = document.getElementById('files-table');
+        
+        if (data.files.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">Aucun fichier uploadé</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = data.files.map(file => `
+            <tr>
+                <td><i class="bi bi-file-earmark-text"></i> ${file.filename}</td>
+                <td><span class="badge bg-secondary">${file.type.toUpperCase()}</span></td>
+                <td>${file.log_count.toLocaleString()}</td>
+                <td>
+                    ${file.status === 'ingested' 
+                        ? '<span class="badge bg-success">Ingéré</span>' 
+                        : '<span class="badge bg-warning">En attente</span>'}
+                </td>
+                <td>${new Date(file.uploaded_at).toLocaleString('fr-FR')}</td>
+                <td>${file.uploaded_by || '-'}</td>
+            </tr>
+        `).join('');
+    } catch (error) {
+        console.error('Failed to load files:', error);
+        document.getElementById('files-table').innerHTML = 
+            '<tr><td colspan="6" class="text-center text-danger">Erreur de chargement</td></tr>';
+    }
+}
+
+// Load data on page load
+loadStats();
+loadFiles();
+
+// Refresh every 30 seconds
+setInterval(() => {
+    loadStats();
+    loadFiles();
+}, 30000);
+</script>
+{% endblock %}
