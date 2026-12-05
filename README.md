@@ -129,7 +129,9 @@ Mini-Projet-ELK/
 │   │       └── txt.conf         # Pipeline TXT
 │   └── kibana/
 │       ├── kibana.yml           # Config Kibana
-│       └── dashboards/          # Exports des dashboards (à venir)
+│       └── dashboards/          # Dashboards exportés
+│           ├── README.md        # Documentation des dashboards
+│           └── security-logs-dashboard.ndjson  # Dashboard Security Logs Overview
 │
 ├── webapp/                      # Application Flask
 │   ├── Dockerfile               # Image Docker de l'app
@@ -151,6 +153,8 @@ Mini-Projet-ELK/
 │
 ├── docs/                        # Documentation
 │   ├── openapi.yaml             # Spécification OpenAPI (source)
+│   ├── KIBANA_DASHBOARD_GUIDE.md  # Guide détaillé Kibana
+│   ├── SPRINT_4_CHECKLIST.md    # Checklist Sprint 4
 │   └── postman/                 # Collection Postman (à venir)
 │
 ├── tests/                       # Tests pytest
@@ -314,7 +318,7 @@ open htmlcov/index.html
 
 - **Elasticsearch** : Index pattern `logs-security-*`, mapping adapté (keyword, date, IP, geo)
 - **Logstash** : 3 pipelines (CSV, JSON, TXT) avec filtres `csv`, `json`, `date`, `mutate`, `grok`, `geoip`
-- **Kibana** : Data view créé (visualisations à venir)
+- **Kibana** : Data view `logs-security`, dashboard avec 3 visualisations (timeline, top IPs, distribution)
 
 ### Backend Flask
 
@@ -415,18 +419,50 @@ curl http://localhost:8000/health
 
 ## 📅 Sprints Suivants
 
-### Sprint 3 (Backend + Frontend)
+### Sprint 3 ✅
 
-- **B1-B8** : Authentification (login, sessions Redis, rôles analyste/admin)
-- **B4** : Blocage d'IP après 5 échecs (blocklist Redis)
-- **B7** : Dashboard Kibana exporté et intégré (iframe)
-- **F1-F6** : Interface web Bootstrap 5 (dashboard, upload, recherche, résultats)
+- [x] **B1** : Login avec validation (username, password)
+- [x] **B2** : Sessions Redis avec CSRF protection
+- [x] **B3** : Logout et invalidation session
+- [x] **B4** : Blocage d'IP après 5 échecs (blocklist Redis, TTL 15 min)
+- [x] **B5** : Tests complets (11 tests passés)
+- [x] **B6** : Rôles analyste/admin avec décorateurs
+- [x] **B7** : Dashboard Kibana (préparation)
+- [x] **B8** : Documentation des endpoints d'authentification
+- [x] **F1** : Interface web Bootstrap 5 responsive
+- [x] **F2** : Page de connexion sécurisée
+- [x] **F3** : Dashboard principal avec statistiques
+- [x] **F4** : Upload de fichiers avec prévisualisation
+- [x] **F5** : Recherche avancée avec filtres
+- [x] **F6** : Affichage des résultats avec pagination
 
-### Sprint 4 (Module G : Alerting)
+### Sprint 4 ✅
 
+- [x] **Dashboard Kibana Complet** : 3 visualisations + 1 dashboard exporté
+  - **Security Logs Timeline** : Graphique temporel coloré par niveau (Area chart)
+  - **Top 10 Source IPs** : Barre horizontale des IPs les plus actives
+  - **Log Level Distribution** : Répartition par niveau (Donut chart)
+  - **Dashboard "Security Logs Overview"** : Vue consolidée avec auto-refresh 1 minute
+- [x] **Data View** : `logs-security-*` configuré avec `@timestamp`
+- [x] **Export NDJSON** : Fichier complet dans `elk/kibana/dashboards/`
+- [x] **Documentation** : Guide complet et checklist étape par étape
+
+### Sprint 5 (Propositions d'amélioration)
+
+**Option 1 - Alerting** :
 - Règles d'alertes configurables
 - Notifications email et webhook (Slack/Discord)
 - Dashboard des alertes avec Acknowledge/Resolve/Snooze
+
+**Option 2 - Observabilité** :
+- Prometheus + Grafana
+- Métriques applicatives et business
+- Logs structurés JSON avec trace_id
+
+**Option 3 - Sécurité avancée** :
+- HTTPS avec certificats SSL
+- Authentification Elasticsearch
+- Rate limiting et WAF
 
 ### Sprint 5 (Module L : Observabilité)
 
