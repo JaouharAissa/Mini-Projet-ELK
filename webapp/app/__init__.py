@@ -20,8 +20,9 @@ def create_app():
     from .routes.docs import bp as docs_bp, swaggerui_blueprint
     from .routes.auth import bp as auth_bp
     from .routes.web import bp as web_bp
+    from .routes.alerts import alerts_bp
     
-    for bp in (web_bp, health_bp, upload_bp, api_bp, docs_bp, auth_bp):
+    for bp in (web_bp, health_bp, upload_bp, api_bp, docs_bp, auth_bp, alerts_bp):
         app.register_blueprint(bp)
     
     # Enregistrer Swagger UI

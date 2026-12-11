@@ -38,9 +38,10 @@ services:
   mongodb:
     image: mongo:7
     container_name: mongodb
-    environment:
-      - MONGO_INITDB_ROOT_USERNAME=${MONGO_INITDB_ROOT_USERNAME}
-      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_INITDB_ROOT_PASSWORD}
+    # Pas d'authentification pour simplifier
+    # environment:
+    #   - MONGO_INITDB_ROOT_USERNAME=${MONGO_INITDB_ROOT_USERNAME}
+    #   - MONGO_INITDB_ROOT_PASSWORD=${MONGO_INITDB_ROOT_PASSWORD}
     volumes:
       - mongo-data:/data/db
     ports:
@@ -156,6 +157,22 @@ services:
       interval: 15s
       timeout: 10s
       retries: 10
+
+  alert-worker:
+    build: ./alert-worker
+    container_name: alert-worker
+    env_file:
+      - .env
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - elk-net
+    restart: unless-stopped
 
 volumes:
   es-data:
