@@ -82,6 +82,18 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link {% if request.endpoint == 'web.metadata_page' %}active{% endif %}" 
+                           href="{{ url_for('web.metadata_page') }}">
+                            <i class="bi bi-database"></i> Métadonnées
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.endpoint == 'web.ml_anomalies_page' %}active{% endif %}" 
+                           href="{{ url_for('web.ml_anomalies_page') }}">
+                            <i class="bi bi-cpu"></i> ML Anomalies
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link {% if request.endpoint == 'alerts.alerts_page' %}active{% endif %}" 
                            href="{{ url_for('alerts.alerts_page') }}">
                             <i class="bi bi-shield-exclamation"></i> Alerts

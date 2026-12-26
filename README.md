@@ -33,14 +33,30 @@ Plateforme complète de monitoring et d'analyse de logs de sécurité permettant
 │ MongoDB  │    │  Redis   │             │  Kibana  │
 │ (27017)  │    │  (6379)  │             │  (5601)  │
 └──────────┘    └──────────┘             └──────────┘
+      ▲                                           │
+      │                                           │
+      │         ┌──────────────┐                 │
+      └─────────│ Kafka Stream │◀────────────────┘
+                │  (metadata)  │
+                └──────────────┘
+                       │
+                ┌──────┴──────┐
+                ▼             ▼
+         ┌──────────┐  ┌──────────┐
+         │ML Worker │  │Alert     │
+         │(anomaly) │  │Worker    │
+         └──────────┘  └──────────┘
 ```
 
 **Services Docker** :
 - **elasticsearch** : Indexation et recherche de logs
 - **logstash** : Ingestion et transformation (3 pipelines : CSV, JSON, TXT)
 - **kibana** : Visualisation et exploration
-- **mongodb** : Métadonnées des fichiers et historique des recherches
+- **mongodb** : Métadonnées, anomalies ML, et historique
 - **redis** : Cache des requêtes (TTL 60s) et sessions
+- **kafka** : Streaming de métadonnées en temps réel
+- **ml-worker** : Détection d'anomalies par Machine Learning (Isolation Forest)
+- **alert-worker** : Génération d'alertes de sécurité
 - **webapp** : API REST Flask + Interface web
 
 ---
@@ -133,6 +149,33 @@ Mini-Projet-ELK/
 │           ├── README.md        # Documentation des dashboards
 │           └── security-logs-dashboard.ndjson  # Dashboard Security Logs Overview
 │
+├── kafka-producer/              # Kafka Producer (ES → Kafka)
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   ├── producer.py              # Service de streaming
+│   └── config.py                # Configuration
+│
+├── kafka-consumer/              # Kafka Consumer (Kafka → MongoDB)
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   ├── consumer.py              # Service d'ingestion
+│   └── config.py                # Configuration
+│
+├── ml-worker/                   # ML Anomaly Detection
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   ├── worker.py                # Service principal
+│   ├── feature_extractor.py    # Extraction des 11 features
+│   ├── anomaly_detector.py     # Isolation Forest
+│   └── config.py                # Configuration ML
+│
+├── alert-worker/                # Security Alerting
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   ├── worker.py                # Service d'alertes
+│   ├── rules.py                 # Règles de détection
+│   └── config.py                # Configuration
+│
 ├── webapp/                      # Application Flask
 │   ├── Dockerfile               # Image Docker de l'app
 │   ├── requirements.txt         # Dépendances Python
@@ -142,11 +185,23 @@ Mini-Projet-ELK/
 │       ├── __init__.py          # Factory Flask
 │       ├── config.py            # Configuration
 │       ├── routes/              # Endpoints API
-│       │   ├── api.py           # /api/v1/* endpoints
+│       │   ├── api.py           # /api/v1/* endpoints (logs, stats)
+│       │   ├── auth.py          # /api/v1/auth/* (login, logout, me)
+│       │   ├── alerts.py        # /api/v1/alerts + /alerts page
+│       │   ├── metadata.py      # /api/v1/metadata (Kafka)
+│       │   ├── ml_anomalies.py  # /api/v1/ml/anomalies (ML)
 │       │   ├── docs.py          # /api/docs (Swagger UI)
 │       │   ├── health.py        # /health
-│       │   ├── main.py          # / (accueil)
+│       │   ├── web.py           # Pages web UI
 │       │   └── upload.py        # /upload, /api/v1/upload/preview
+│       ├── templates/           # Templates HTML
+│       │   ├── base.html        # Template de base + navbar
+│       │   ├── dashboard.html   # Dashboard principal
+│       │   ├── upload.html      # Upload de fichiers
+│       │   ├── search.html      # Recherche avancée
+│       │   ├── metadata.html    # Métadonnées Kafka
+│       │   ├── ml_anomalies.html # Anomalies ML
+│       │   └── alerts.html      # Alertes de sécurité
 │       └── services/
 │           ├── clients.py       # Connexions ES, MongoDB, Redis
 │           └── validation.py    # Validation des fichiers
@@ -414,6 +469,167 @@ curl http://localhost:8000/health
 - **Index `logs-security-errors`** : inclus dans le comptage (vérifier impact)
 - **Cache** : s'applique aussi à `/api/v1/logs` (pas seulement `/search`)
 - **Défaut Logstash 9600** : cause racine non identifiée (contournement en place)
+
+---
+
+## 🤖 Machine Learning : Détection d'Anomalies
+
+### Architecture ML
+
+Le module ML utilise **Isolation Forest** pour détecter automatiquement les comportements anormaux dans les logs :
+
+```
+┌──────────────┐     ┌──────────────┐     ┌──────────────┐
+│Elasticsearch │────▶│  ML Worker   │────▶│   MongoDB    │
+│    (logs)    │     │ (scikit-learn)│     │ (anomalies)  │
+└──────────────┘     └──────────────┘     └──────────────┘
+                            │
+                            ▼
+                     ┌──────────────┐
+                     │ Flask API    │
+                     │  + Web UI    │
+                     └──────────────┘
+```
+
+**Services** :
+- **ml-worker** : Service Python qui analyse les logs toutes les 5 minutes
+- **MongoDB** : Stocke les anomalies détectées et les métadonnées du modèle
+- **Webapp** : API + dashboard de visualisation des anomalies
+
+### Fonctionnalités ML
+
+1. **Extraction de Features** (11 dimensions) :
+   - `request_count` : Nombre total de requêtes
+   - `error_rate` : Pourcentage d'erreurs
+   - `unique_ips_count` : Nombre d'IPs uniques
+   - `countries_count` : Nombre de pays différents
+   - `services_count` : Nombre de services différents
+   - `event_types_count` : Nombre de types d'événements
+   - `failed_logins` : Nombre de tentatives de login échouées
+   - `night_activity_rate` : Activité nocturne (00h-06h)
+   - `critical_errors` : Nombre d'erreurs critiques
+   - `avg_time_between_requests` : Temps moyen entre requêtes
+   - `std_time_between_requests` : Écart-type du temps entre requêtes
+
+2. **Entraînement Automatique** :
+   - Modèle réentraîné toutes les heures
+   - Fenêtre d'analyse : 1 heure de logs
+   - Algorithme : Isolation Forest (contamination=0.1, 100 estimators)
+   - Modèle sauvegardé dans `/models/anomaly_model.pkl`
+
+3. **Détection en Temps Réel** :
+   - Analyse toutes les 5 minutes
+   - Seuil d'anomalie : 0.7 (scores > 0.7 = anomalie)
+   - Calcul de sévérité : low (0.7-0.8), medium (0.8-0.9), high (>0.9)
+   - Stockage dans MongoDB collection `ml_anomalies`
+
+### API ML
+
+#### 📊 Statistiques des Anomalies
+```http
+GET /api/v1/ml/anomalies/stats
+```
+**Réponse** :
+```json
+{
+  "total_anomalies": 42,
+  "by_severity": {"high": 5, "medium": 15, "low": 22},
+  "by_entity_type": {"user": 20, "ip": 22},
+  "last_check": "2024-12-01T10:35:00Z",
+  "model_info": {
+    "last_trained": "2024-12-01T10:00:00Z",
+    "n_samples": 1250,
+    "contamination": 0.1
+  }
+}
+```
+
+#### 🔍 Liste des Anomalies
+```http
+GET /api/v1/ml/anomalies?severity=high&entity_type=user&page=1&size=50
+```
+**Paramètres** :
+- `severity` : Filtre par gravité (high, medium, low)
+- `entity_type` : Type d'entité (user, ip)
+- `page`, `size` : Pagination
+
+#### 🔬 Détail d'une Anomalie
+```http
+GET /api/v1/ml/anomalies/<id>
+```
+**Réponse** :
+```json
+{
+  "_id": "674c1234abcd5678ef901234",
+  "entity": "user123",
+  "entity_type": "user",
+  "anomaly_score": 0.85,
+  "severity": "medium",
+  "features": {
+    "request_count": 1500,
+    "error_rate": 0.42,
+    "failed_logins": 15,
+    ...
+  },
+  "detected_at": "2024-12-01T10:35:00Z",
+  "time_window": {"start": "...", "end": "..."}
+}
+```
+
+### Interface Web
+
+**Page ML Anomalies** : http://localhost:8000/ml-anomalies
+
+**Fonctionnalités** :
+- Dashboard avec 4 cartes KPI (total, high/medium/low severity)
+- Graphique en temps réel de la distribution par gravité
+- Tableau avec filtres (gravité, type d'entité)
+- Pagination et recherche
+- Modal de détail avec toutes les features
+- Indicateur du dernier entraînement du modèle
+
+### Configuration ML
+
+Variables d'environnement dans `.env` :
+
+```bash
+# ML Worker Configuration
+ML_CHECK_INTERVAL=300          # Intervalle de vérification (secondes)
+ML_TRAINING_INTERVAL=3600      # Intervalle de réentraînement (secondes)
+ML_ANOMALY_THRESHOLD=0.7       # Seuil de détection (0-1)
+ML_WINDOW_HOURS=1              # Fenêtre d'analyse (heures)
+ML_CONTAMINATION=0.1           # Proportion d'anomalies attendues
+ML_N_ESTIMATORS=100            # Nombre d'arbres Isolation Forest
+ML_MAX_SAMPLES=256             # Échantillons max par arbre
+```
+
+### Cas d'Usage
+
+**Détection automatique de** :
+- 🚨 **Attaques brute-force** : Augmentation soudaine de `failed_logins`
+- 🌍 **Connexions suspectes** : Utilisateur se connectant depuis de nombreux pays
+- ⏰ **Activité nocturne anormale** : Taux élevé de `night_activity_rate`
+- ⚠️ **Comportements anormaux** : Pics de requêtes ou d'erreurs inhabituels
+- 🔒 **Compromission de compte** : Changement soudain de patterns d'utilisation
+
+### Tests Manuels
+
+```bash
+# Vérifier que le ML worker tourne
+docker compose ps ml-worker
+
+# Voir les logs du worker
+docker logs ml-worker --tail 50 -f
+
+# Compter les anomalies détectées
+docker exec mongodb mongosh elk_monitoring --eval 'db.ml_anomalies.countDocuments({})'
+
+# Vérifier l'état du modèle
+docker exec mongodb mongosh elk_monitoring --eval 'db.ml_models.find().pretty()'
+
+# Tester l'API
+curl -H "Authorization: Bearer <token>" http://localhost:8000/api/v1/ml/anomalies/stats | python3 -m json.tool
+```
 
 ---
 

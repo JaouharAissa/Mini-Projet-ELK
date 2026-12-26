@@ -54,9 +54,18 @@ def parse_params(args):
 def build_query(p):
     must, flt = [], []
     if p["q"]:
-        must.append({"simple_query_string": {
-            "query": p["q"], "fields": ["message", "username", "event_type"],
-            "default_operator": "and"}})
+        # Fuzzy search sur tous les champs importants
+        # Tolère 2 caractères de différence (fautes de frappe, lettres manquantes)
+        must.append({
+            "multi_match": {
+                "query": p["q"],
+                "fields": ["message", "username", "event_type", "service", "src_ip", "level"],
+                "type": "best_fields",
+                "fuzziness": "AUTO",
+                "prefix_length": 1,
+                "operator": "or"
+            }
+        })
     if p["level"]:
         flt.append({"term": {"level": p["level"]}})
     if p["service"]:

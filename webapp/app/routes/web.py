@@ -60,6 +60,22 @@ def kibana_page():
     return render_template("kibana.html")
 
 
+@bp.route("/metadata-ui")
+def metadata_page():
+    """Metadata streaming page."""
+    if not flask_session.get("session_id"):
+        return redirect(url_for("web.login_page"))
+    return render_template("metadata.html")
+
+
+@bp.route("/ml-anomalies")
+def ml_anomalies_page():
+    """ML Anomaly Detection page."""
+    if not flask_session.get("session_id"):
+        return redirect(url_for("web.login_page"))
+    return render_template("ml_anomalies.html")
+
+
 @bp.errorhandler(404)
 def not_found(error):
     """404 error handler."""

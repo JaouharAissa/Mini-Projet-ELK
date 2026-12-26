@@ -1,0 +1,363 @@
+{% extends "base.html" %}
+
+{% block title %}ML Anomaly Detection{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h1><i class="bi bi-robot"></i> ML Anomaly Detection</h1>
+        <p class="text-muted">Machine Learning powered anomaly detection using Isolation Forest</p>
+    </div>
+</div>
+
+<!-- Statistics Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card border-danger">
+            <div class="card-body">
+                <h6 class="text-muted">Critical Anomalies (24h)</h6>
+                <h3 id="stat-critical" class="text-danger">-</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-warning">
+            <div class="card-body">
+                <h6 class="text-muted">High Risk (24h)</h6>
+                <h3 id="stat-high" class="text-warning">-</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <h6 class="text-muted">Total Detected (24h)</h6>
+                <h3 id="stat-total">-</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <h6 class="text-muted">Model Status</h6>
+                <h3 id="stat-model">
+                    <span class="badge bg-secondary">Loading...</span>
+                </h3>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Model Info -->
+<div class="row mb-4">
+    <div class="col">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="bi bi-gear"></i> Model Information</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3">
+                        <strong>Algorithm:</strong>
+                        <p>Isolation Forest</p>
+                    </div>
+                    <div class="col-md-3">
+                        <strong>Last Trained:</strong>
+                        <p id="model-trained">-</p>
+                    </div>
+                    <div class="col-md-3">
+                        <strong>Training Samples:</strong>
+                        <p id="model-samples">-</p>
+                    </div>
+                    <div class="col-md-3">
+                        <strong>Contamination:</strong>
+                        <p id="model-contamination">-</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form id="filter-form" class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label">Severity</label>
+                <select class="form-select" id="filter-severity">
+                    <option value="">All</option>
+                    <option value="critical">Critical</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Entity Type</label>
+                <select class="form-select" id="filter-entity-type">
+                    <option value="">All</option>
+                    <option value="user">User</option>
+                    <option value="ip">IP Address</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Time Range</label>
+                <select class="form-select" id="filter-hours">
+                    <option value="1">Last Hour</option>
+                    <option value="6">Last 6 Hours</option>
+                    <option value="24" selected>Last 24 Hours</option>
+                    <option value="168">Last Week</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">&nbsp;</label>
+                <div>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-funnel"></i> Filter
+                    </button>
+                    <button type="button" class="btn btn-secondary" id="clear-filters">
+                        <i class="bi bi-x-circle"></i> Clear
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Anomalies Table -->
+<div class="card">
+    <div class="card-header">
+        <h5 class="mb-0">
+            <i class="bi bi-exclamation-triangle"></i> Detected Anomalies
+            <span class="badge bg-danger ms-2" id="total-badge">0</span>
+        </h5>
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover" id="anomalies-table">
+                <thead>
+                    <tr>
+                        <th>Score</th>
+                        <th>Severity</th>
+                        <th>Entity</th>
+                        <th>Type</th>
+                        <th>Requests</th>
+                        <th>Error Rate</th>
+                        <th>Failed Logins</th>
+                        <th>Detected At</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="anomalies-body">
+                    <tr>
+                        <td colspan="9" class="text-center">
+                            <div class="spinner-border spinner-border-sm"></div>
+                            Loading...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        
+        <!-- Pagination -->
+        <nav>
+            <ul class="pagination justify-content-center" id="pagination"></ul>
+        </nav>
+    </div>
+</div>
+
+<!-- Detail Modal -->
+<div class="modal fade" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Anomaly Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <pre id="detail-content" class="bg-light p-3 rounded"></pre>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentPage = 1;
+let currentFilters = {};
+const pageSize = 20;
+
+async function loadStats() {
+    try {
+        const response = await fetch('/api/v1/ml/anomalies/stats');
+        const stats = await response.json();
+        
+        document.getElementById('stat-critical').textContent = (stats.by_severity?.critical || 0);
+        document.getElementById('stat-high').textContent = (stats.by_severity?.high || 0);
+        document.getElementById('stat-total').textContent = stats.last_24h;
+        
+        // Model info
+        if (stats.model_info) {
+            const trained = new Date(stats.model_info.trained_at);
+            document.getElementById('model-trained').textContent = trained.toLocaleString('fr-FR');
+            document.getElementById('model-samples').textContent = stats.model_info.n_samples;
+            document.getElementById('model-contamination').textContent = stats.model_info.contamination;
+            document.getElementById('stat-model').innerHTML = '<span class="badge bg-success">Trained</span>';
+        } else {
+            document.getElementById('stat-model').innerHTML = '<span class="badge bg-warning">Not Trained</span>';
+        }
+    } catch (error) {
+        console.error('Failed to load stats:', error);
+    }
+}
+
+async function loadAnomalies(page = 1) {
+    currentPage = page;
+    const tbody = document.getElementById('anomalies-body');
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center"><div class="spinner-border spinner-border-sm"></div> Loading...</td></tr>';
+    
+    try {
+        const params = new URLSearchParams({
+            page: page,
+            size: pageSize,
+            ...currentFilters
+        });
+        
+        const response = await fetch(`/api/v1/ml/anomalies?${params}`);
+        const data = await response.json();
+        
+        document.getElementById('total-badge').textContent = data.total;
+        
+        if (data.anomalies.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">No anomalies detected</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = data.anomalies.map(anomaly => `
+            <tr>
+                <td><strong class="text-danger">${anomaly.anomaly_score.toFixed(3)}</strong></td>
+                <td><span class="badge bg-${getSeverityColor(anomaly.severity)}">${anomaly.severity}</span></td>
+                <td class="font-monospace">${anomaly.entity_id}</td>
+                <td><span class="badge bg-secondary">${anomaly.entity_type}</span></td>
+                <td>${anomaly.request_count}</td>
+                <td>${(anomaly.error_rate * 100).toFixed(1)}%</td>
+                <td>${anomaly.failed_logins || 0}</td>
+                <td class="text-nowrap small">${formatDate(anomaly.detected_at)}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary" onclick="viewDetails('${anomaly._id}')">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+        
+        renderPagination(data.page, data.pages);
+        
+    } catch (error) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-danger">Error loading anomalies</td></tr>';
+        console.error('Failed to load anomalies:', error);
+    }
+}
+
+function getSeverityColor(severity) {
+    const colors = {
+        'critical': 'danger',
+        'high': 'warning',
+        'medium': 'info',
+        'low': 'secondary'
+    };
+    return colors[severity] || 'secondary';
+}
+
+function formatDate(dateStr) {
+    if (!dateStr) return '-';
+    try {
+        const date = new Date(dateStr);
+        return date.toLocaleString('fr-FR', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+    } catch {
+        return dateStr;
+    }
+}
+
+function renderPagination(currentPage, totalPages) {
+    const pagination = document.getElementById('pagination');
+    
+    if (totalPages <= 1) {
+        pagination.innerHTML = '';
+        return;
+    }
+    
+    let html = '';
+    html += `<li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
+        <a class="page-link" href="#" onclick="loadAnomalies(${currentPage - 1}); return false;">Previous</a>
+    </li>`;
+    
+    for (let i = Math.max(1, currentPage - 2); i <= Math.min(totalPages, currentPage + 2); i++) {
+        html += `<li class="page-item ${i === currentPage ? 'active' : ''}">
+            <a class="page-link" href="#" onclick="loadAnomalies(${i}); return false;">${i}</a>
+        </li>`;
+    }
+    
+    html += `<li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
+        <a class="page-link" href="#" onclick="loadAnomalies(${currentPage + 1}); return false;">Next</a>
+    </li>`;
+    
+    pagination.innerHTML = html;
+}
+
+async function viewDetails(anomalyId) {
+    try {
+        const response = await fetch(`/api/v1/ml/anomalies/${anomalyId}`);
+        const anomaly = await response.json();
+        
+        document.getElementById('detail-content').textContent = JSON.stringify(anomaly, null, 2);
+        
+        const modal = new bootstrap.Modal(document.getElementById('detailModal'));
+        modal.show();
+    } catch (error) {
+        console.error('Failed to load anomaly details:', error);
+    }
+}
+
+// Filter form
+document.getElementById('filter-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    
+    currentFilters = {};
+    
+    const severity = document.getElementById('filter-severity').value;
+    if (severity) currentFilters.severity = severity;
+    
+    const entityType = document.getElementById('filter-entity-type').value;
+    if (entityType) currentFilters.entity_type = entityType;
+    
+    const hours = document.getElementById('filter-hours').value;
+    if (hours) currentFilters.hours = hours;
+    
+    loadAnomalies(1);
+});
+
+document.getElementById('clear-filters').addEventListener('click', () => {
+    document.getElementById('filter-form').reset();
+    currentFilters = {};
+    loadAnomalies(1);
+});
+
+// Initial load
+loadStats();
+loadAnomalies(1);
+
+// Auto-refresh every 60 seconds
+setInterval(() => {
+    loadStats();
+    loadAnomalies(currentPage);
+}, 60000);
+</script>
+{% endblock %}

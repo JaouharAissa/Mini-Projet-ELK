@@ -1,0 +1,333 @@
+{% extends "base.html" %}
+
+{% block title %}Métadonnées Logs{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col">
+        <h1><i class="bi bi-database"></i> Métadonnées des Logs</h1>
+        <p class="text-muted">Streaming via Kafka → MongoDB</p>
+    </div>
+</div>
+
+<!-- Statistics Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <h6 class="text-muted">Total Métadonnées</h6>
+                <h3 id="stat-total">-</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <h6 class="text-muted">Logs avec Erreurs</h6>
+                <h3 id="stat-errors" class="text-danger">-</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <h6 class="text-muted">Dernière Heure</h6>
+                <h3 id="stat-recent">-</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <h6 class="text-muted">Services Actifs</h6>
+                <h3 id="stat-services">-</h3>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form id="filter-form" class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label">Niveau</label>
+                <select class="form-select" id="filter-level">
+                    <option value="">Tous</option>
+                    <option value="DEBUG">DEBUG</option>
+                    <option value="INFO">INFO</option>
+                    <option value="WARNING">WARNING</option>
+                    <option value="ERROR">ERROR</option>
+                    <option value="CRITICAL">CRITICAL</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Service</label>
+                <input type="text" class="form-control" id="filter-service" placeholder="Ex: api">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Utilisateur</label>
+                <input type="text" class="form-control" id="filter-username" placeholder="Ex: admin">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Erreurs uniquement</label>
+                <select class="form-select" id="filter-has-error">
+                    <option value="">Tous</option>
+                    <option value="true">Oui</option>
+                    <option value="false">Non</option>
+                </select>
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-funnel"></i> Filtrer
+                </button>
+                <button type="button" class="btn btn-secondary" id="clear-filters">
+                    <i class="bi bi-x-circle"></i> Réinitialiser
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Metadata Table -->
+<div class="card">
+    <div class="card-header">
+        <h5 class="mb-0">
+            <i class="bi bi-table"></i> Métadonnées
+            <span class="badge bg-primary ms-2" id="total-badge">0</span>
+        </h5>
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover" id="metadata-table">
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Niveau</th>
+                        <th>Service</th>
+                        <th>Type Événement</th>
+                        <th>Utilisateur</th>
+                        <th>IP Source</th>
+                        <th>Pays</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="metadata-body">
+                    <tr>
+                        <td colspan="8" class="text-center">
+                            <div class="spinner-border spinner-border-sm"></div>
+                            Chargement...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        
+        <!-- Pagination -->
+        <nav>
+            <ul class="pagination justify-content-center" id="pagination"></ul>
+        </nav>
+    </div>
+</div>
+
+<!-- Detail Modal -->
+<div class="modal fade" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Détails Métadonnées</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <pre id="detail-content" class="bg-light p-3 rounded"></pre>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentPage = 1;
+let currentFilters = {};
+const pageSize = 20;
+
+async function loadStats() {
+    try {
+        const response = await fetch('/api/v1/metadata/stats');
+        const stats = await response.json();
+        
+        document.getElementById('stat-total').textContent = stats.total_metadata.toLocaleString();
+        document.getElementById('stat-errors').textContent = stats.error_count.toLocaleString();
+        document.getElementById('stat-recent').textContent = stats.recent_hour.toLocaleString();
+        document.getElementById('stat-services').textContent = Object.keys(stats.by_service || {}).length;
+    } catch (error) {
+        console.error('Failed to load stats:', error);
+    }
+}
+
+async function loadMetadata(page = 1) {
+    currentPage = page;
+    const tbody = document.getElementById('metadata-body');
+    tbody.innerHTML = '<tr><td colspan="8" class="text-center"><div class="spinner-border spinner-border-sm"></div> Chargement...</td></tr>';
+    
+    try {
+        const params = new URLSearchParams({
+            page: page,
+            size: pageSize,
+            ...currentFilters
+        });
+        
+        const response = await fetch(`/api/v1/metadata?${params}`);
+        const data = await response.json();
+        
+        document.getElementById('total-badge').textContent = data.total;
+        
+        if (data.metadata.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">Aucune métadonnée trouvée</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = data.metadata.map(meta => `
+            <tr>
+                <td class="text-nowrap small">${formatDate(meta.timestamp)}</td>
+                <td><span class="badge bg-${getLevelColor(meta.level)}">${meta.level || '-'}</span></td>
+                <td>${meta.service || '-'}</td>
+                <td>${meta.event_type || '-'}</td>
+                <td>${meta.username || '-'}</td>
+                <td class="font-monospace small">${meta.src_ip || '-'}</td>
+                <td>${meta.geo || '-'}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary" onclick="viewDetails('${meta._id}')">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+        
+        renderPagination(data.page, data.pages);
+        
+    } catch (error) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-danger">Erreur de chargement</td></tr>';
+        console.error('Failed to load metadata:', error);
+    }
+}
+
+function formatDate(dateStr) {
+    if (!dateStr) return '-';
+    try {
+        const date = new Date(dateStr);
+        return date.toLocaleString('fr-FR', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+        });
+    } catch {
+        return dateStr;
+    }
+}
+
+function getLevelColor(level) {
+    const colors = {
+        'DEBUG': 'secondary',
+        'INFO': 'info',
+        'WARNING': 'warning',
+        'ERROR': 'danger',
+        'CRITICAL': 'danger'
+    };
+    return colors[level] || 'secondary';
+}
+
+function renderPagination(currentPage, totalPages) {
+    const pagination = document.getElementById('pagination');
+    
+    if (totalPages <= 1) {
+        pagination.innerHTML = '';
+        return;
+    }
+    
+    let html = '';
+    
+    // Previous
+    html += `<li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
+        <a class="page-link" href="#" onclick="loadMetadata(${currentPage - 1}); return false;">Précédent</a>
+    </li>`;
+    
+    // Pages
+    const maxPages = 5;
+    let start = Math.max(1, currentPage - Math.floor(maxPages / 2));
+    let end = Math.min(totalPages, start + maxPages - 1);
+    
+    if (end - start < maxPages - 1) {
+        start = Math.max(1, end - maxPages + 1);
+    }
+    
+    for (let i = start; i <= end; i++) {
+        html += `<li class="page-item ${i === currentPage ? 'active' : ''}">
+            <a class="page-link" href="#" onclick="loadMetadata(${i}); return false;">${i}</a>
+        </li>`;
+    }
+    
+    // Next
+    html += `<li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
+        <a class="page-link" href="#" onclick="loadMetadata(${currentPage + 1}); return false;">Suivant</a>
+    </li>`;
+    
+    pagination.innerHTML = html;
+}
+
+async function viewDetails(metadataId) {
+    try {
+        const response = await fetch(`/api/v1/metadata/${metadataId}`);
+        const metadata = await response.json();
+        
+        document.getElementById('detail-content').textContent = JSON.stringify(metadata, null, 2);
+        
+        const modal = new bootstrap.Modal(document.getElementById('detailModal'));
+        modal.show();
+    } catch (error) {
+        console.error('Failed to load metadata details:', error);
+    }
+}
+
+// Filter form
+document.getElementById('filter-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    
+    currentFilters = {};
+    
+    const level = document.getElementById('filter-level').value;
+    if (level) currentFilters.level = level;
+    
+    const service = document.getElementById('filter-service').value.trim();
+    if (service) currentFilters.service = service;
+    
+    const username = document.getElementById('filter-username').value.trim();
+    if (username) currentFilters.username = username;
+    
+    const hasError = document.getElementById('filter-has-error').value;
+    if (hasError) currentFilters.has_error = hasError;
+    
+    loadMetadata(1);
+});
+
+document.getElementById('clear-filters').addEventListener('click', () => {
+    document.getElementById('filter-form').reset();
+    currentFilters = {};
+    loadMetadata(1);
+});
+
+// Initial load
+loadStats();
+loadMetadata(1);
+
+// Auto-refresh every 30 seconds
+setInterval(() => {
+    loadStats();
+    loadMetadata(currentPage);
+}, 30000);
+</script>
+{% endblock %}

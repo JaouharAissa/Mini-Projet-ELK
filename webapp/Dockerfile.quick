@@ -1,0 +1,6 @@
+FROM mini-projet-elk-webapp:latest
+
+# Copy only the updated templates
+COPY app/templates /app/app/templates
+
+# That's it - everything else stays the same
